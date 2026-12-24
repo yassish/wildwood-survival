@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0d1712">
+  <meta name="description" content="Wildwood Survival — tarayıcıda çalışan 2D pixel art orman hayatta kalma oyunu.">
+  <title>Wildwood Survival</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230d1712'/%3E%3Cpath d='M8 2 4 7h2L3 11h4v3h2v-3h4L10 7h2z' fill='%235fbf6a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ==================== OYUN TUVALİ ==================== -->
+  <canvas id="game-canvas" aria-label="Wildwood Survival oyun dünyası"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="damage-flash" aria-hidden="true"></div>
+
+  <!-- ==================== HUD (Oyun İçi Arayüz) ==================== -->
+  <div id="hud" class="hidden" aria-live="off">
+
+    <!-- Sol üst: karakter, hayatta kalma barları ve görevler -->
+    <div class="hud-top-left">
+      <div class="status-card pixel-panel">
+        <div class="portrait-frame">
+          <canvas id="portrait-canvas" width="48" height="48" aria-label="Karakter portresi"></canvas>
+        </div>
+        <div class="status-bars">
+          <div class="stat-row">
+            <canvas class="pix-icon stat-icon" data-icon="heart" width="16" height="16"></canvas>
+            <div class="stat-track hp-track">
+              <div class="stat-fill" id="hp-fill"></div>
+              <span class="stat-text" id="hp-text">100 / 100</span>
+            </div>
+          </div>
+          <div class="stat-row">
+            <canvas class="pix-icon stat-icon" data-icon="food" width="16" height="16"></canvas>
+            <div class="stat-track hunger-track">
+              <div class="stat-fill" id="hunger-fill"></div>
+              <span class="stat-text" id="hunger-text">100 / 100</span>
+            </div>
+          </div>
+          <div class="stat-row">
+            <canvas class="pix-icon stat-icon" data-icon="energy" width="16" height="16"></canvas>
+            <div class="stat-track energy-track">
+              <div class="stat-fill" id="energy-fill"></div>
+              <span class="stat-text" id="energy-text">100 / 100</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="objectives pixel-panel" id="objectives-panel">
+        <div class="objectives-head">
+          <span class="objective-badge">!</span>
+          <h2 id="objectives-title">Görevler</h2>
+          <span class="objectives-count" id="objectives-count">0/22</span>
+        </div>
+        <ul class="objective-list" id="objectives-list"></ul>
+      </div>
+    </div>
+
+    <!-- Sağ üst: gün/gece göstergesi ve mini harita -->
+    <div class="hud-top-right">
+      <div class="day-panel pixel-panel" id="day-panel">
+        <div class="day-icon-wrap">
+          <canvas id="day-icon-canvas" width="16" height="16" aria-hidden="true"></canvas>
+        </div>
+        <div class="day-info">
+          <div class="day-phase" id="day-phase">Gündüz</div>
+          <div class="day-time" id="day-time">Gün 1 · 08:00</div>
+        </div>
+        <div class="day-cycle" title="Günün ilerleyişi"><div class="day-cycle-fill" id="day-cycle-fill"></div></div>
+      </div>
+
+      <div class="minimap-frame pixel-panel" id="minimap-frame">
+        <canvas id="minimap-canvas" width="184" height="168" aria-label="Mini harita"></canvas>
+        <span class="minimap-north">N</span>
+        <span class="minimap-region" id="minimap-region">Bekçi Açıklığı</span>
+      </div>
+    </div>
+
+    <!-- Alt orta: etkileşim ipucu ve hızlı eşya çubuğu -->
+    <div id="interact-prompt" class="interact-prompt hidden" role="status">
+      <span class="keycap">E</span>
+      <span id="interact-text">Topla</span>
+      <div id="interact-fuel" class="interact-fuel hidden" aria-hidden="true"><div class="interact-fuel-fill" id="interact-fuel-fill"></div></div>
+    </div>
+
+    <div class="rest-chip hidden" id="rest-chip">
+      <canvas class="pix-icon" data-icon="moon" width="16" height="16"></canvas>
+      <span id="rest-chip-text">Dinleniyorsun · Enerji yenileniyor</span>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hotbar-wrap">
+        <div class="hotbar-caption" id="hotbar-caption">Hızlı eşya çubuğu</div>
+        <div class="hotbar pixel-panel" id="hotbar"></div>
+      </div>
+    </div>
+
+    <!-- Sağ alt: kısa yol hatırlatıcısı -->
+    <div class="controls-hint pixel-panel" aria-label="Kısa yollar">
+      <div><span class="hint-key">I</span> Envanter</div>
+      <div><span class="hint-key">C</span> Üretim</div>
+      <div><span class="hint-key">J</span> Görevler</div>
+      <div><span class="hint-key">P</span> Pişir</div>
+      <div><span class="hint-key">ESC</span> Menü</div>
+    </div>
+
+    <!-- Sol alt: toplama / olay bildirimleri -->
+    <div id="toast-feed" aria-live="polite"></div>
+
+    <!-- Üst orta: otomatik kayıt göstergesi -->
+    <div id="autosave-chip" class="hidden">
+      <canvas class="pix-icon" data-icon="save" width="16" height="16"></canvas>
+      <span id="autosave-text">Otomatik kaydedildi</span>
+    </div>
+
+    <!-- Yaratık uyarısı -->
+    <div id="danger-banner" class="hidden">
+      <canvas class="pix-icon" data-icon="eye" width="16" height="16"></canvas>
+      <span id="danger-text">Gölge Dişleri pusuda...</span>
+    </div>
+  </div>
+
+  <!-- ==================== DOKUNMATİK KONTROLLER ==================== -->
+  <div id="touch-controls" class="hidden" aria-hidden="true">
+    <div id="touch-joystick"><div id="touch-knob"></div></div>
+    <div class="touch-actions">
+      <button class="touch-btn touch-small" id="touch-inv" type="button">Çanta</button>
+      <button class="touch-btn touch-small" id="touch-craft" type="button">Üret</button>
+      <button class="touch-btn touch-small" id="touch-rest" type="button">Dinlen</button>
+      <button class="touch-btn touch-small" id="touch-run" type="button">Koş</button>
+      <button class="touch-btn touch-small" id="touch-use" type="button">Kullan</button>
+      <button class="touch-btn touch-primary" id="touch-interact" type="button">E</button>
+    </div>
+  </div>
+
+  <!-- ==================== ANA MENÜ ==================== -->
+  <section id="main-menu" class="overlay screen-menu" aria-label="Ana menü">
+    <div class="menu-backdrop"></div>
+    <div class="menu-content">
+      <div class="menu-left">
+        <div class="menu-eyebrow"><span class="eyebrow-line"></span>ORMANDA HAYATTA KAL<span class="eyebrow-line"></span></div>
+        <h1 class="game-logo" aria-label="Wildwood Survival">
+          <span class="logo-wild">WILDWOOD</span>
+          <span class="logo-survival">SURVIVAL</span>
+        </h1>
+        <p class="menu-tagline">Ormanın sessizliğinde bir kamp ateşi yak, kaynaklarını topla ve gece çökmeden hayatta kalmayı öğren.</p>
+
+        <nav class="menu-buttons" aria-label="Ana menü seçenekleri">
+          <button class="btn btn-primary btn-menu" id="btn-new-game" type="button">
+            <canvas class="pix-icon" data-icon="play" width="16" height="16"></canvas>
+            <span class="btn-label">Yeni Oyun</span>
+            <span class="btn-arrow">›</span>
+          </button>
+          <button class="btn btn-secondary btn-menu" id="btn-continue" type="button" disabled>
+            <canvas class="pix-icon" data-icon="continue" width="16" height="16"></canvas>
+            <span class="btn-label">Devam Et</span>
+            <span class="btn-sub" id="continue-info">Kayıt bulunamadı</span>
+          </button>
+          <button class="btn btn-secondary btn-menu" id="btn-menu-settings" type="button">
+            <canvas class="pix-icon" data-icon="gear" width="16" height="16"></canvas>
+            <span class="btn-label">Ayarlar</span>
+            <span class="btn-arrow">›</span>
+          </button>
+        </nav>
+
+        <label class="seed-row" for="seed-input">
+          <span class="seed-label">Dünya Tohumu</span>
+          <input id="seed-input" class="seed-input" type="text" inputmode="numeric" placeholder="Rastgele" maxlength="10" autocomplete="off">
+        </label>
+
+        <div class="look-row">
+          <canvas id="menu-look-canvas" class="look-mini" width="32" height="48" aria-hidden="true"></canvas>
+          <button class="btn btn-secondary btn-small" id="btn-appearance" type="button">Görünümü Değiştir</button>
+        </div>
+
+        <div class="menu-save-note" id="menu-save-note">
+          <span class="dot"></span><span id="menu-save-text">Henüz bir orman kaydın yok.</span>
+        </div>
+      </div>
+
+      <aside class="menu-right">
+        <div class="guide-card pixel-panel">
+          <div class="guide-title">
+            <canvas class="pix-icon" data-icon="leaf" width="16" height="16"></canvas>
+            <h2>Hayatta Kalma Rehberi</h2>
+          </div>
+          <div class="guide-grid">
+            <div class="guide-item"><span class="keycap">WASD</span><span>Hareket et</span></div>
+            <div class="guide-item"><span class="keycap">SHIFT</span><span>Koş (enerji harcar)</span></div>
+            <div class="guide-item"><span class="keycap">E</span><span>Kaynak topla / etkileşim</span></div>
+            <div class="guide-item"><span class="keycap">F</span><span>Seçili eşyayı kullan</span></div>
+            <div class="guide-item"><span class="keycap">R</span><span>Dinlen (enerji yenile)</span></div>
+            <div class="guide-item"><span class="keycap">1–8</span><span>Hızlı eşya seç</span></div>
+            <div class="guide-item"><span class="keycap">I</span><span>Envanter</span></div>
+            <div class="guide-item"><span class="keycap">C</span><span>Üretim menüsü</span></div>
+          </div>
+          <div class="guide-separator"></div>
+          <ul class="guide-tips">
+            <li><b>Gündüz</b> odun, taş, dal, meyve ve lif topla.</li>
+            <li><b>Kamp ateşi</b> gece boyunca çevresini aydınlatır ve yaratıkları uzak tutar.</li>
+            <li><b>Gölge Dişleri</b> gün doğunca kaybolur; koşarak onlardan uzaklaşabilirsin.</li>
+            <li><b>Altın ve elmas:</b> Altın damarını Taş Kazma, elmas damarını Altın Kazma kırar; cevheri ateş başında F ile külçeye dök.</li>
+            <li><b>Geceyi bekle:</b> Kulübede E ile gündüz akşamı bekleyebilir, gece olunca aynı yerden sabaha kadar uyuyabilirsin.</li>
+          </ul>
+          <div class="guide-footer">
+            <span class="tag-dot green"></span> Otomatik kayıt açık
+            <span class="tag-dot amber"></span> Çevrimdışı oynanabilir
+          </div>
+        </div>
+      </aside>
+    </div>
+    <footer class="menu-footer">
+      <span>Wildwood Survival <b>v1.0</b> · Tarayıcıda çalışan pixel art hayatta kalma deneyimi</span>
+      <span class="menu-footer-right">HTML5 Canvas · Tek dosyalık motor · Sunucu gerekmez</span>
+    </footer>
+  </section>
+
+  <!-- ==================== ENVANTER ==================== -->
+  <section id="inventory-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inventory-title">
+    <div class="modal-card inventory-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Sırt Çantası</p>
+          <h2 id="inventory-title">Envanter</h2>
+        </div>
+        <div class="header-right">
+          <div class="capacity-chip"><span id="inv-used">0</span> / 25 yuva</div>
+          <button class="icon-btn" type="button" data-close="inventory" aria-label="Envanteri kapat">
+            <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+          </button>
+        </div>
+      </header>
+      <div class="inventory-body">
+        <div id="inventory-grid" class="inventory-grid" aria-label="Envanter yuvaları"></div>
+        <aside class="item-detail" id="item-detail">
+          <div class="detail-icon-wrap pixel-inset"><canvas id="detail-icon" width="32" height="32"></canvas></div>
+          <h3 id="detail-name">Bir eşya seç</h3>
+          <span class="tag" id="detail-type">Yuva boş</span>
+          <p id="detail-desc">Envanterindeki bir eşyanın üzerine tıklayarak özelliklerini incele. Yiyecekleri buradan tüketebilir, alet ve yapıları hızlı çubuktan kullanabilirsin.</p>
+          <div class="detail-stats" id="detail-stats"></div>
+          <div class="detail-actions">
+            <button class="btn btn-primary btn-small" id="btn-use-item" type="button" disabled>Kullan</button>
+            <button class="btn btn-ghost btn-small" id="btn-drop-item" type="button" disabled>Bırak</button>
+          </div>
+          <div class="detail-hint" id="detail-hint"></div>
+        </aside>
+      </div>
+      <footer class="modal-footer">
+        <span class="footer-tip"><span class="keycap small">F</span> Seçili hızlı çubuk eşyasını kullan</span>
+        <button class="btn btn-secondary btn-small" type="button" data-close="inventory">Kapat</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== ÜRETİM ==================== -->
+  <section id="craft-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="craft-title">
+    <div class="modal-card craft-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Orman Tezgahı</p>
+          <h2 id="craft-title">Üretim</h2>
+        </div>
+        <div class="header-right">
+          <div class="capacity-chip" id="craft-owned-chip">0 eşya üretildi</div>
+          <button class="icon-btn" type="button" data-close="craft" aria-label="Üretim menüsünü kapat">
+            <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+          </button>
+        </div>
+      </header>
+      <div id="craft-list" class="craft-list" aria-label="Üretilebilir eşyalar"></div>
+      <footer class="modal-footer">
+        <span class="footer-tip">Görevleri tamamladıkça yeni tarifler açılır. Aletler envanterdeyken otomatik kullanılır; altın ve elmas kademeleri daha hızlı çalışır ve daha çok kaynak verir.</span>
+        <button class="btn btn-secondary btn-small" type="button" data-close="craft">Kapat</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== GÖREV GÜNLÜĞÜ ==================== -->
+  <section id="quest-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="quest-title">
+    <div class="modal-card quest-log-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Orman Defteri</p>
+          <h2 id="quest-title">Görevler</h2>
+        </div>
+        <div class="header-right">
+          <div class="capacity-chip"><span id="quest-done-chip">0 / 13</span> tamamlandı</div>
+          <button class="icon-btn" type="button" data-close="quests" aria-label="Görev günlüğünü kapat">
+            <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+          </button>
+        </div>
+      </header>
+      <div id="quest-list" class="quest-list" aria-label="Görev listesi"></div>
+      <footer class="modal-footer">
+        <span class="footer-tip">Görevler yeni tarifler açar; ödüller anında çantana eklenir.</span>
+        <button class="btn btn-secondary btn-small" type="button" data-close="quests">Kapat</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== KARAKTER GÖRÜNÜMÜ ==================== -->
+  <section id="appearance-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="appearance-title">
+    <div class="modal-card appearance-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Gezginini Tasarla</p>
+          <h2 id="appearance-title">Karakter Görünümü</h2>
+        </div>
+        <button class="icon-btn" type="button" id="btn-appearance-close" aria-label="Görünüm penceresini kapat">
+          <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+        </button>
+      </header>
+      <div class="appearance-body">
+        <div class="appearance-preview pixel-inset">
+          <canvas id="appearance-preview" width="64" height="96"></canvas>
+          <span>Önizleme</span>
+        </div>
+        <div class="appearance-options">
+          <div class="look-group"><div class="look-title">Saç</div><div class="look-swatches" id="look-hair"></div></div>
+          <div class="look-group"><div class="look-title">Ten</div><div class="look-swatches" id="look-skin"></div></div>
+          <div class="look-group"><div class="look-title">Kıyafet</div><div class="look-swatches" id="look-outfit"></div></div>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <span class="footer-tip">Seçim ana menüde ve yeni oyunda geçerlidir; bir kayıt yüklenince kayıttaki görünüm kullanılır.</span>
+        <button class="btn btn-secondary btn-small" type="button" id="btn-appearance-done">Tamam</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== YÖNETİCİ PANELİ ==================== -->
+  <section id="admin-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+    <div class="modal-card admin-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Geliştirici Araçları</p>
+          <h2 id="admin-title">Yönetici Paneli</h2>
+        </div>
+        <div class="header-right">
+          <div class="capacity-chip" id="admin-god-chip">Ölümsüzlük: Kapalı</div>
+          <button class="icon-btn" type="button" data-close="admin" aria-label="Yönetici panelini kapat">
+            <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+          </button>
+        </div>
+      </header>
+      <div id="admin-body" class="admin-body"></div>
+      <footer class="modal-footer">
+        <span class="footer-tip">F8 veya ~ ile açılıp kapanır. Değişiklikler anında oyuna uygulanır.</span>
+        <button class="btn btn-secondary btn-small" type="button" data-close="admin">Kapat</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== DURAKLATMA ==================== -->
+  <section id="pause-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="modal-card pause-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Kamp Molası</p>
+          <h2 id="pause-title">Duraklatıldı</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close="pause" aria-label="Duraklatma menüsünü kapat">
+          <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+        </button>
+      </header>
+      <div class="pause-summary" id="pause-summary"></div>
+      <div class="pause-buttons">
+        <button class="btn btn-primary" id="btn-pause-resume" type="button">
+          <canvas class="pix-icon" data-icon="play" width="16" height="16"></canvas><span>Devam Et</span>
+        </button>
+        <button class="btn btn-secondary" id="btn-pause-save" type="button">
+          <canvas class="pix-icon" data-icon="save" width="16" height="16"></canvas><span>Oyunu Kaydet</span>
+        </button>
+        <button class="btn btn-secondary" id="btn-pause-quests" type="button">
+          <canvas class="pix-icon" data-icon="note" width="16" height="16"></canvas><span>Görevler</span>
+        </button>
+        <button class="btn btn-secondary" id="btn-pause-admin" type="button">
+          <canvas class="pix-icon" data-icon="gear" width="16" height="16"></canvas><span>Yönetici Paneli</span>
+        </button>
+        <button class="btn btn-secondary" id="btn-pause-settings" type="button">
+          <canvas class="pix-icon" data-icon="gear" width="16" height="16"></canvas><span>Ayarlar</span>
+        </button>
+        <button class="btn btn-danger-ghost" id="btn-pause-menu" type="button">
+          <canvas class="pix-icon" data-icon="home" width="16" height="16"></canvas><span>Ana Menüye Dön</span>
+        </button>
+      </div>
+      <div class="pause-save-state" id="pause-save-state">Otomatik kayıt 15 saniyede bir yapılır.</div>
+    </div>
+  </section>
+
+  <!-- ==================== AYARLAR ==================== -->
+  <section id="settings-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card settings-card pixel-panel">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Deneyimi Kişiselleştir</p>
+          <h2 id="settings-title">Ayarlar</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close="settings" aria-label="Ayarları kapat">
+          <canvas class="pix-icon" data-icon="close" width="16" height="16"></canvas>
+        </button>
+      </header>
+      <div class="settings-body">
+        <div class="setting-row">
+          <div class="setting-label">
+            <canvas class="pix-icon" data-icon="note" width="16" height="16"></canvas>
+            <div><b>Müzik</b><span>Orman ambiyansı ve yumuşak melodi</span></div>
+          </div>
+          <div class="setting-control">
+            <input type="range" id="set-music" min="0" max="100" step="1" value="35">
+            <output id="set-music-val">35</output>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <canvas class="pix-icon" data-icon="sound" width="16" height="16"></canvas>
+            <div><b>Ses Efektleri</b><span>Balta, toplama, ateş ve yaratık sesleri</span></div>
+          </div>
+          <div class="setting-control">
+            <input type="range" id="set-sfx" min="0" max="100" step="1" value="70">
+            <output id="set-sfx-val">70</output>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <canvas class="pix-icon" data-icon="sound" width="16" height="16"></canvas>
+            <div><b>Ses</b><span>Tüm sesleri tek düğmeyle kapat / aç</span></div>
+          </div>
+          <button class="toggle" id="set-mute" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <canvas class="pix-icon" data-icon="shake" width="16" height="16"></canvas>
+            <div><b>Ekran Sarsıntısı</b><span>Darbe ve ağır vuruşlarda kamera titreşimi</span></div>
+          </div>
+          <button class="toggle" id="set-shake" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <canvas class="pix-icon" data-icon="map" width="16" height="16"></canvas>
+            <div><b>Mini Harita</b><span>Sağ üstteki harita panelini göster</span></div>
+          </div>
+          <button class="toggle" id="set-minimap" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <canvas class="pix-icon" data-icon="expand" width="16" height="16"></canvas>
+            <div><b>Tam Ekran</b><span>Oyuna daha fazla alan tanı</span></div>
+          </div>
+          <button class="btn btn-secondary btn-small" id="btn-fullscreen" type="button">Tam Ekran</button>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <span class="footer-tip">Ayarlar otomatik olarak bu tarayıcıya kaydedilir.</span>
+        <button class="btn btn-primary btn-small" type="button" data-close="settings">Tamam</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== OYUN BİTTİ ==================== -->
+  <section id="gameover-menu" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="modal-card gameover-card pixel-panel">
+      <div class="gameover-skull">
+        <canvas class="pix-icon" data-icon="skull" width="16" height="16"></canvas>
+      </div>
+      <p class="eyebrow danger">Oyun Bitti</p>
+      <h2 id="gameover-title">Karanlığa Karıştın</h2>
+      <p class="gameover-cause" id="gameover-cause">Ormanın seni alt etmesine izin verdin.</p>
+      <div class="gameover-stats" id="gameover-stats"></div>
+      <p class="gameover-note">Bu oyundaki kaydın silindi. Yeni bir ormanda yeniden şansını dene.</p>
+      <div class="gameover-buttons">
+        <button class="btn btn-primary" id="btn-gameover-retry" type="button">
+          <canvas class="pix-icon" data-icon="refresh" width="16" height="16"></canvas><span>Yeni Oyun</span>
+        </button>
+        <button class="btn btn-secondary" id="btn-gameover-menu" type="button">
+          <canvas class="pix-icon" data-icon="home" width="16" height="16"></canvas><span>Ana Menü</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== ONAY PENCERESİ ==================== -->
+  <div id="confirm-dialog" class="overlay modal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card confirm-card pixel-panel">
+      <div class="confirm-icon"><canvas class="pix-icon" data-icon="warning" width="16" height="16"></canvas></div>
+      <h2 id="confirm-title">Emin misin?</h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-buttons">
+        <button class="btn btn-danger" id="confirm-yes" type="button">Evet</button>
+        <button class="btn btn-secondary" id="confirm-no" type="button">Vazgeç</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Geçiş / ölüm karartması -->
+  <div id="screen-fade"></div>
+
+  <!-- Yatay ekran uyarısı (mobil) -->
+  <div id="rotate-hint">
+    <div>
+      <canvas class="pix-icon" data-icon="map" width="16" height="16"></canvas>
+      <p>Wildwood Survival yatay ekranda daha rahat oynanır.</p>
+      <small>Oynamaya devam etmek için ekrana dokun</small>
+    </div>
+  </div>
+</div>
+
+<noscript>
+  <div style="padding:24px;color:#fff;background:#0d1712;font-family:sans-serif;">Wildwood Survival için JavaScript etkinleştirilmelidir.</div>
+</noscript>
+<script src="game.js" defer></script>
+</body>
+</html>
